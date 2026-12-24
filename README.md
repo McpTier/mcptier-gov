@@ -62,6 +62,6 @@ MCP 服务仓的 Manifest 统一为 `mcptier.json`；可发布 npm 包使用 `@m
 
 ## 开发进度
 
-- 本地 Cloudflare 配置与文档已按目标命名对齐；真实 ID 均为待所有者替换的占位符。
-- Cloudflare 资源、GitHub App/Webhook、CI Environment 与远端验收均待所有者执行，本次未访问远端。
-- npm 发布、市场索引 PR 与合并均未执行；完成前不得表述为已发布或已上架。
+- Cloudflare Worker、D1、Queue、DLQ、DNS 占位与 Route 已按目标命名创建并部署。
+- 双 GitHub App、Webhook、四仓 Ruleset 与安全基线已配置并完成治理同步。
+- `@mcptier/browser-mcp@0.1.4` 已通过 OIDC/provenance 发布，并合并市场索引。
