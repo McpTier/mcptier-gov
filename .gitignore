@@ -1,0 +1,12 @@
+/staging/*
+!/staging/README.md
+
+node_modules/
+.wrangler/
+.dev.vars
+.env
+.env.*
+!.env.example
+*.log
+coverage/
+dist/

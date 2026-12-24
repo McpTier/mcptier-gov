@@ -1,0 +1,38 @@
+name = "mcptier--mcptier-gov--governance"
+main = "index.ts"
+compatibility_date = "2025-09-01"
+# Native fetch rejects redirects; surface that as an error, not a 3xx response.
+compatibility_flags = ["fetch_redirect_error"]
+workers_dev = false
+# Routes are managed by an administrator in the Cloudflare Dashboard (not CI):
+# - DNS placeholder: cfworker-mcptier.ipzz.net -> AAAA 100:: (proxied)
+# - Workers Route: cfworker-mcptier.ipzz.net/mcptier-gov/governance/* -> mcptier--mcptier-gov--governance
+# - Webhook: https://cfworker-mcptier.ipzz.net/mcptier-gov/governance/github
+# Keeping [[routes]] out of wrangler.toml lets CI use a per-worker Scripts: Edit token only.
+[triggers]
+crons = ["2,17,32,47 * * * *"]
+[[d1_databases]]
+binding = "DB"
+database_name = "mcptier-events"
+# Owner must replace this placeholder with the UUID returned by `wrangler d1 create mcptier-events`.
+database_id = "<MCPTIER_D1_DATABASE_ID>"
+[[queues.producers]]
+binding = "EVENTS"
+queue = "mcptier-events"
+[[queues.consumers]]
+queue = "mcptier-events"
+max_batch_size = 1
+max_concurrency = 1
+max_retries = 5
+dead_letter_queue = "mcptier-failed"
+[vars]
+# Owner must replace every placeholder below with values verified in the McpTier account.
+# Never copy organization, GitHub App, installation, bot user, or D1 IDs from another repository.
+ORG_ID = "<MCPTIER_ORG_ID>"
+GOV_ID = "<GOVERNANCE_APP_ID>"
+GOV_INSTALL = "<GOVERNANCE_INSTALLATION_ID>"
+AUTO_ID = "<AUTOMATION_APP_ID>"
+AUTO_INSTALL = "<AUTOMATION_INSTALLATION_ID>"
+BOT_IDS = "<GOVERNANCE_BOT_USER_ID>,<AUTOMATION_BOT_USER_ID>"
+ROUTE_PREFIX = "/mcptier-gov/governance"
+# During cutover only, set LEGACY_HOST = "gov.mcptier.app" to accept POST /github on the old host; remove after cutover.

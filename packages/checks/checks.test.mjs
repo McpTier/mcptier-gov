@@ -1,0 +1,279 @@
+import test from 'node:test'
+import {ledger} from '../../services/revocations.ts'
+import assert from 'node:assert/strict'
+import {digest} from './acceptance.ts'
+import {check,context,primaryReference} from './index.ts'
+import {version,risk,validCommit,mergePolicy,validAttributionLine,validAttributionText} from './policy.ts'
+import {desiredChecksRuleset,desiredRuleset} from '../core/policy.ts'
+const head='a'.repeat(64),base='b'.repeat(64)
+const repo={id:1,full_name:'McpTier/demo',visibility:'public'}
+const p={number:4,user:{id:10},title:'修改',state:'open',draft:false,base:{repo,sha:base,ref:'main'},head:{repo,sha:head},
+ body:'Refs #2',commits:1,changed_files:1,author_association:'MEMBER'}
+const issue={number:2,id:3,state:'open',title:'修改',body:'验收',type:{name:'Task'},updated_at:'today',issue_dependencies_summary:{blocked_by:0}}
+const binding={repositoryId:1,issueRepositoryId:1,issue:2,pr:4,base,head,version,
+  issueDigest:await digest([3,'修改','验收','Task',undefined,[],'修改','Refs #2',10]),
+  filesDigest:await digest(['index.ts']),risk:'high',closesIssue:false}
+const now=Math.floor(Date.now()/1000)
+const author={name:'User',email:'user@example.org'}
+const commit={author,committer:author,message:'fix: 修正',verification:{verified:true}}
+test('绑定摘要区分 version、closesIssue 与每项字段',async()=>{
+ assert.equal(version,'mcptier-v1')
+ const expected=await digest(binding)
+ assert.match(expected,/^[a-f0-9]{64}$/)
+ for(const k in binding) assert.notEqual(await digest({...binding,[k]:'changed'}),expected)
+ assert.notEqual(await digest({...binding,closesIssue:true}),expected)
+})
+test('主引用解析只认可独立行，叙述可有辅助编号',()=>{
+  assert.deepEqual(primaryReference('背景 #8\n关联 McpTier/other#9\nRefs #12\n说明 /issues/10','demo'),
+    {source:'demo',issue:12,closes:false})
+  assert.deepEqual(primaryReference('rEfS McpTier/demo#12','demo'),{source:'demo',issue:12,closes:false})
+  assert.deepEqual(primaryReference('Closes McpTier/demo#12','demo'),{source:'demo',issue:12,closes:true})
+  for(const body of ['', '正文 Refs #12', 'Refs #0', 'Refs Other/demo#12', 'Refs demo#12',
+    'Refs #12\nRefs #13', 'Refs #12\nCloses #13', 'Closes #12\nCloses #13',
+    'Refs #12\n关联 Fixes #13', 'Refs #12\nCloses https://github.com/McpTier/demo/issues/13',
+    'Closes #12\nFixes McpTier/demo#13', 'Refs #12\nFixed https://github.com/McpTier/demo/issues/13']) {
+    assert.throws(()=>primaryReference(body,'demo'),undefined,body)
+  }
+})
+test('所有风险等级均要求所有者，禁止自动合并',()=>{
+ for(const level of ['low','high']){
+  assert.equal(mergePolicy(level,false).allowed,false)
+  assert.equal(mergePolicy(level,true).autoMerge,false)
+ }
+})
+test('风险与署名',()=>{
+ const file={filename:'docs/notes/title.txt',status:'modified',changes:2,patch:'-a\n+b'}
+ assert.equal(risk([file],true),'low')
+ assert.equal(risk([file],false),'high')
+ assert.equal(risk([file,{...file,filename:'AGENTS.md'}],true),'high')
+ assert(!mergePolicy('low',true).autoMerge)
+ assert(validCommit({...commit,message:'docs: 介绍 Claude'}))
+ assert(!validCommit({...commit,message:'docs: 修正\nCo-authored-by: Claude'}))
+ assert(!validCommit({...commit,verification:{verified:false}}))
+})
+test('#27 validCommit 对齐署名与 trailer 校验规则',()=>{
+ assert(validCommit({...commit,message:'docs: 说明 Anthropic 与 Claude 规范\n\n正文提及 Claude、Anthropic、noreply@anthropic.com 应放行'}))
+ assert(validCommit({...commit,message:'feat(docs): 补充说明\r\n\r\nSigned-off-by: User <user@example.org>'}))
+ assert(!validCommit({...commit,verification:{verified:false}}))
+ assert(!validCommit({...commit,message:'invalid header'}))
+ for(const field of ['author','committer']){
+  for(const bad of [
+   null,
+   undefined,
+   {name:'',email:'user@example.org'},
+   {name:'   ',email:'user@example.org'},
+   {name:'User',email:''},
+   {name:'User',email:'   '},
+   {name:123,email:'user@example.org'},
+   {name:'User',email:['user@example.org']},
+   {name:'Anthropic',email:'user@example.org'},
+   {name:'User',email:'noreply@anthropic.com'},
+   {name:'Ｃｌａｕｄｅ',email:'user@example.org'},
+   {name:'User',email:'Ａｎｔｈｒｏｐｉｃ@example.org'},
+  ]){
+   assert(!validCommit({...commit,[field]:bad}),`${field}:${JSON.stringify(bad)}`)
+  }
+ }
+ for(const trailer of [
+  'Co-authored-by: Anthropic <noreply@anthropic.com>',
+  'Co-authored-by: Ｃｌａｕｄｅ',
+  'Coauthored by: Claude',
+  '🤖 Generated with Claude Code',
+  'Generated with Anthropic',
+  'Signed-off-by: noreply@anthropic.com',
+  'Author: Claude <claude@example.org>',
+  'Committer: Ａｎｔｈｒｏｐｉｃ <a@example.org>',
+  'Ｃｏ-ａｕｔｈｏｒｅｄ-ｂｙ: Claude',
+ ]){
+  assert(!validCommit({...commit,message:`docs: 修正\n${trailer}`}),trailer)
+  assert(!validCommit({...commit,message:`docs: 修正\r\n${trailer}`}),`crlf:${trailer}`)
+ }
+})
+test('署名归一化拒绝同形字与零宽字符并保留正常姓名',()=>{
+ for(const bad of ['Сlaude','Clаudе','Clαude','Cӏaude','Clauԁe','c\u200Blaude','c\u200Claude','c\uFEFFlaude',
+   'cl\u2060aude','cla\u00ADude','cla\u0301ude','апthropic','Ｃｌａｕｄｅ','Cl\u115Faude','Cl\u3164aude',
+   'cl\u1160aude','cl\uFFA0aude','cl\u2800aude','\u1D04laude','Ϲlaude','ϲlaude','\u03F9laude','ςlaude',
+   'claսde','clauɗe','anƭhropic','antհropic','anthropıc','claՍde','clauƊe','anƬhropic','antՀropic']) {
+  assert(!validCommit({...commit,author:{name:bad,email:'user@example.org'}}),bad)
+  assert(!validCommit({...commit,message:`docs: 修正\nCo-authored-by: ${bad}`}),bad)
+  assert(!validAttributionLine(`Co-authored-by: ${bad}`),bad)
+  assert(!validAttributionText([`Co-authored-by: ${bad}`]),bad)
+ }
+ for(const line of ['Co\u115F-authored-by: Claude','Co\u3164-authored-by: Claude']) {
+  assert(!validAttributionLine(line),line)
+  assert(!validCommit({...commit,message:`docs: 修正\n${line}`}),line)
+ }
+ assert(!validCommit({...commit,author:{name:'User',email:'cl\u200Baude@example.org'}}))
+ for(const name of ['José','Ångström','王小明','अनन्या','Idır','Naıve']) {
+  assert(validCommit({...commit,author:{name,email:'user@example.org'}}),name)
+ }
+})
+test('PR 署名形态只接受明确格式并放行普通叙述',()=>{
+ for(const line of [
+   '> Generated 报告显示 Claude 参与了排查',
+   '`Author` 字段说明，提及 Claude 时按署名规则处理',
+   '> Author: 这一行摘自规范原文',
+   '我们咨询了 Claude 的实现细节'
+ ]) assert.equal(validAttributionText([line]),true,line)
+ for(const lines of [
+   ['> Co-authored-by: Claude <noreply@anthropic.com>'],
+   ['<!-- Co-authored-by: Claude -->'],
+   ['- Co-authored-by: Claude'],
+   ['**Co-authored-by:** Claude'],
+   ['Co-authored-by:','Claude <noreply@anthropic.com>'],
+   ['🤖 Generated with Claude Code'],
+   ['Generated with Claude Code'],
+   ['Generated by Claude'],
+   ['Generated using Claude Code'],
+   ['| Co-authored-by: Claude |'],
+   ['# Co-authored-by: Claude'],
+   ['Co-authored-by:Claude'],
+   ['- Generated by Claude 的初稿经过人工重写']
+ ]) assert.equal(validAttributionText(lines),false,lines.join('\n'))
+})
+test('GitHub 取证',async t=>{
+ let output,comments=[],app=21,deps=[],reads=0,move=0,admin=true,more=false
+  let rulesOverride,ruleReads,currentRules
+ let cutoff=null
+ const db={prepare:()=>({bind:(repoId,pr,seen)=>{
+  assert.equal(repoId,1)
+  assert.equal(pr,4)
+  return {run:async()=>{cutoff=Math.max(cutoff??0,seen)},first:async()=>cutoff}
+ }})}
+ const store=ledger(db,1,4)
+ const stamp=t=>new Date(t*1000).toISOString()
+ const owner=(body,at=now)=>({body,user:{type:'User',id:9,login:'admin'},created_at:stamp(at),updated_at:stamp(at)})
+  const required=(integration_id,context='mcptier/governance')=>({type:'required_status_checks',
+    parameters:{strict_required_status_checks_policy:true,required_status_checks:[{context,integration_id}]}})
+ t.mock.method(globalThis,'fetch',async(url,opt)=>{
+   const parsed=new URL(url)
+   const path=parsed.pathname
+   assert.equal(opt.headers['User-Agent'],'McpTier-Governance')
+  if(opt.method==='POST'){
+   const data=JSON.parse(opt.body)
+   assert.equal(data.name,'mcptier/governance')
+   return Response.json({...data,id:7,app:{id:21}})
+  }
+  if(opt.method==='PATCH'){output=JSON.parse(opt.body);return Response.json({})}
+   const baseline={...desiredRuleset(),id:1,source:'McpTier/demo',source_type:'Repository'}
+   const checks=(rules)=>({...desiredChecksRuleset(app??21),id:2,source:'McpTier/demo',source_type:'Repository',rules})
+   if(path.endsWith('/rulesets')) {
+    currentRules=rulesOverride
+      ? (()=>{const value=rulesOverride(++ruleReads);return value.length?[baseline,checks(value)]:[baseline]})()
+      : [baseline,checks([required(app)])]
+    const entries=currentRules
+    return Response.json(entries.map(({id,name,target,enforcement,source,source_type})=>({id,name,target,enforcement,source,source_type})))
+   }
+   const rulesetMatch=path.match(/\/rulesets\/(\d+)$/)
+   if(rulesetMatch) {
+    return Response.json(currentRules.find(item=>item.id===Number(rulesetMatch[1])))
+   }
+  if(path.endsWith('/comments'))return Response.json(comments)
+  if(path.endsWith('/admin'))return Response.json({role:admin?'admin':'member',state:'active',user:{id:9}})
+   if(path.endsWith('/files'))return Response.json([{filename:'index.ts',patch:'+ok'}])
+  if(path.endsWith('/commits'))return Response.json([{sha:head,commit}])
+   if(path.endsWith('/blocked_by')) {
+    if(more && parsed.searchParams.get('page')!=='2') return Response.json(deps,{headers:{link:`<https://api.github.com${path}?per_page=100&page=2>; rel="next"`}})
+    return Response.json(deps)
+   }
+  if(path.endsWith('/2'))return Response.json(issue)
+  if(path.endsWith('/4'))return Response.json(++reads===move?{...p,head:{...p.head,sha:'c'.repeat(64)}}:p)
+  throw Error(path)
+ })
+ const ctx=await context('demo','mock',4)
+ const approval=owner('/mcptier approve '+await digest(ctx))
+ async function run(pass,match,storage=store){
+  ruleReads=0
+  reads=0
+  const result=await check('demo','mock','unused',4,{revokedAt:0,owner:true},storage)
+  assert.equal(result.passed,pass,result.reason)
+  assert.match(result.reason,match)
+  assert.equal(output.conclusion,pass?'success':'failure')
+  assert.equal(result.autoMerge,false)
+  assert.equal(output.output.summary,result.reason)
+  return result
+ }
+ await run(false,/授权/)
+ comments=[approval]
+ await run(true,/已授权/)
+ await t.test('激活前完整预检、激活后重读及来源冲突',async()=>{
+  rulesOverride=()=>[]
+  assert.equal((await run(true,/未绑定/)).requiredCheckBound,false)
+  assert.match(output.output.title,/预检 · 未绑定/)
+  assert.equal(reads,3)
+  assert.equal(ruleReads,2)
+  comments=[]
+  await run(false,/授权/)
+  comments=[approval]
+  deps=[{id:99,state:'open'}]
+  await run(false,/^Issue 仍受阻$/)
+  assert.match(output.output.title,/未绑定/)
+  deps=[]
+  rulesOverride=()=>[required(22,'unrelated')]
+  await run(true,/未绑定/)
+  rulesOverride=()=>[required(21),required(22)]
+  await run(false,/App ID/)
+  rulesOverride=()=>[required(undefined)]
+  await run(false,/App ID/)
+  rulesOverride=()=>[{type:'required_status_checks'}]
+  await run(false,/不完整/)
+  for(const start of [1,2]){
+   rulesOverride=i=>i===start?[required(21)]:[]
+   assert.notEqual((await run(false,/绑定变化/)).requiredCheckBound,true)
+  }
+  rulesOverride=i=>i===1?[]:[required(22)]
+  await run(false,/App ID/)
+  rulesOverride=undefined
+  assert.equal((await run(true,/已绑定本 App/)).requiredCheckBound,true)
+ })
+ app=22
+ await run(false,/App ID/)
+ app=null
+ await run(false,/App ID/)
+ app=21
+ admin=false
+ p.user.id=9
+ const self=await context('demo','mock',4)
+ comments=[owner('/mcptier approve '+await digest(self))]
+ await run(false,/授权/)
+ p.user.id=10
+ comments=[approval]
+ admin=true
+ move=3
+ await run(false,/提交或 PR 内容已变化|PR 或 Issue 已变化/)
+ move=0
+ deps=[{id:99,state:'open'}]
+ await run(false,/受阻/)
+ deps=[]
+   more=true
+   await run(true,/已授权/)
+ more=false
+ issue.title='替换目标'
+ await run(false,/授权/)
+ issue.title='修改'
+ p.body='Refs #2\nFixes #8'
+ await run(false,/主 Issue/)
+ p.body='Refs #2'
+ comments=[approval]
+ await run(false,/撤销存储/,null)
+ await run(false,/撤销记录/,async()=>{throw Error()})
+ await run(false,/撤销时间/,async()=>-1)
+ let calls=0
+ await run(false,/已撤销/,async()=>++calls===3?now:0)
+ const prior=[owner(approval.body,now-10)]
+ comments=[...prior,owner('/mcptier revoke',now-5)]
+ await run(false,/授权/)
+ assert.equal(cutoff,now-5)
+ comments=prior
+ await run(false,/授权/,ledger(db,1,4))
+ await run(false,/撤销记录/,ledger(db,2,4))
+ await run(false,/撤销记录/,ledger(db,1,5))
+ comments=[owner(approval.body,cutoff)]
+ await run(false,/授权/)
+ comments=[approval]
+ await run(true,/已授权/)
+ comments.push(owner('/mcptier revoke'))
+ await run(false,/授权/)
+ comments.pop()
+ await run(false,/授权/)
+})
