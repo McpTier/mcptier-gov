@@ -1,6 +1,6 @@
 # Cloudflare 配置、部署与回滚
 
-> **状态（2026-12-24）**：本文是待所有者执行的目标配置手册，不代表任何 Cloudflare 资源已经创建或部署。本次执行未运行会接触远端的 `wrangler` 命令。
+> **状态（2026-12-24）**：Cloudflare 资源已创建并部署；Worker、D1、Queue、DLQ、DNS 占位与 Route 均已落地。未命中路径的 WAF/404 兜底仍待所有者做最终策略确认。
 
 ## 固定命名
 
@@ -22,7 +22,7 @@
 
 ## 变量与 Secrets
 
-`services/wrangler.toml` 当前只包含占位符。所有者必须用目标 Account 中核实的值替换，不得从其他仓库复制：
+`services/wrangler.toml` 已填入 McpTier Account 中核实的值。后续重建环境时按下表重新获取，不得从其他仓库复制：
 
 | 变量 | 来源 |
 |---|---|
@@ -45,17 +45,17 @@ Worker 仅需要 4 个 Secrets：
 
 ## 资源清单
 
-- [ ] 目标 Cloudflare Account 与 `ipzz.net` Zone 归属已核实。
-- [ ] D1 `mcptier-events` 已创建，`database_id` 已替换。
-- [ ] D1 已执行 `services/schema.sql`，包含 `deliveries`、`repository_leases`、`revocations`。
-- [ ] Queue `mcptier-events` 已创建，Consumer 为批大小 1、并发 1、重试 5。
-- [ ] 死信 Queue `mcptier-failed` 已创建并绑定。
-- [ ] Worker `mcptier--mcptier-gov--governance` 已发布，`workers_dev=false`。
-- [ ] 4 个 Secrets 已配置，且没有遗留的 `VERIFIER_PUBLIC_KEY` 依赖。
-- [ ] DNS `AAAA 100::` 占位记录已橙云代理，并附管理备注。
-- [ ] Dashboard Workers Route 已绑定到固定物理 Worker。
+- [x] 目标 Cloudflare Account 与 `ipzz.net` Zone 归属已核实。
+- [x] D1 `mcptier-events` 已创建，`database_id` 已替换。
+- [x] D1 已执行 `services/schema.sql`，包含 `deliveries`、`repository_leases`、`revocations`。
+- [x] Queue `mcptier-events` 已创建，Consumer 为批大小 1、并发 1、重试 5。
+- [x] 死信 Queue `mcptier-failed` 已创建并绑定。
+- [x] Worker `mcptier--mcptier-gov--governance` 已发布，`workers_dev=false`。
+- [x] 4 个 Secrets 已配置，且没有遗留的 `VERIFIER_PUBLIC_KEY` 依赖。
+- [x] DNS `AAAA 100::` 占位记录已橙云代理，并附管理备注。
+- [x] Dashboard Workers Route 已绑定到固定物理 Worker。
 - [ ] 未命中路由的请求有兜底 404/WAF。
-- [ ] Governance Webhook 已切到固定 HTTPS 地址，SSL 验证开启。
+- [x] Governance Webhook 已切到固定 HTTPS 地址，SSL 验证开启。
 - [ ] CI Token（如使用）仅限单 Worker 的 `Account -> Workers Scripts -> Edit`。
 
 ## 部署顺序

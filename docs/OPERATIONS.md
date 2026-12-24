@@ -1,14 +1,14 @@
 # 接入、巡检与恢复手册
 
-> **状态（2026-12-24）**：本文描述目标架构与待所有者执行的流程。Cloudflare、GitHub App、Webhook 和 CI Environment 的远端状态均未在本次执行中核验，不得据此声称已经部署或上线。
+> **状态（2026-12-24）**：本文描述已落地的架构与流程。Cloudflare、GitHub App、Webhook、Ruleset 与 npm 发布已完成基础验收；未完成项见 [M0](M0.md)。
 
 ## 当前架构
 
-治理采用纯 GitHub 端 + Cloudflare Worker 端架构（PR 审批协议 `mcptier-v1`），**无需在本地安装或运行任何 `mcptier` CLI、签发脚本或验收私钥**。以下是待所有者验收的目标配置：
+治理采用纯 GitHub 端 + Cloudflare Worker 端架构（PR 审批协议 `mcptier-v1`），**无需在本地安装或运行任何 `mcptier` CLI、签发脚本或验收私钥**。当前配置如下：
 
-- 双 GitHub App 均以 `All repositories` 安装至 `McpTier`：`mcptier-governance` 负责配置管理、Issue/里程碑、规则集与 `mcptier/governance` 检查；`mcptier-automation` 仅负责空仓签名根提交、受管分支与接入 PR。App、安装和 Bot 用户 ID 由所有者核实后填入 `services/wrangler.toml`，本文不记录真实 ID。
-- Cloudflare Worker `mcptier--mcptier-gov--governance`（`https://cfworker-mcptier.ipzz.net/mcptier-gov/governance/github`，`ROUTE_PREFIX=/mcptier-gov/governance`）接收 Webhook、执行幂等 `reconcile`、维护 D1 撤销账本与 15 分钟 PR 巡检 / 6 小时配置巡检。`ipzz.net` 的 `AAAA 100::` 占位记录、WAF 未命中路径拦截与 Dashboard Workers Route 均待所有者配置，详见 [Cloudflare 手册](CLOUDFLARE.md)。
-- Worker 部署后的目标行为包括：`pull_request` 合并触发 `:sync:`、Issue 评论 `/mcptier sync`、`delete_branch_on_merge` / `private-vulnerability-reporting` 修复，以及受管文件齐备后激活 `McpTier governance required checks`。这些不是本次远端验收结论。
+- 双 GitHub App 均以 `All repositories` 安装至 `McpTier`：`mcptier-governance` 负责配置管理、Issue/里程碑、规则集与 `mcptier/governance` 检查；`mcptier-automation` 负责签名提交、受管分支与接入 PR。真实 ID 已填入 `services/wrangler.toml`。
+- Cloudflare Worker `mcptier--mcptier-gov--governance`（`https://cfworker-mcptier.ipzz.net/mcptier-gov/governance/github`，`ROUTE_PREFIX=/mcptier-gov/governance`）已部署，接收 Webhook、执行幂等 `reconcile`、维护 D1 撤销账本与定时巡检。`AAAA 100::` 占位记录与 Dashboard Workers Route 已创建，详见 [Cloudflare 手册](CLOUDFLARE.md)。
+- Worker 已处理四仓治理同步并创建 Ruleset；合法 HMAC `ping` 返回 `204`，无签名请求返回 `403`。未命中路径兜底 404/WAF 仍待最终确认。
 - MCP 服务仓根目录的 Manifest 统一为 `mcptier.json`，作为上架产物唯一事实来源；发布与市场索引流程见 [发布与上架手册](RELEASE.md)。
 - **所有风险仍由所有者手动审批并手动 Squash 合并，自动合并保持关闭。** 新建空仓的初始接入 PR 也不例外。
 
