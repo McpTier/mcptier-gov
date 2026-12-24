@@ -104,7 +104,7 @@ git config --global user.signingkey ~/.ssh/<你的签名公钥>.pub
 - `registry.manifestUrl` 必须指向 Release tag 或完整 commit SHA 的不可变 raw URL，例如 `https://raw.githubusercontent.com/McpTier/<repo>/v<version>/mcptier.json`；禁止指向 `main`、其他分支或浮动标签。
 - 注册条目必须记录 `npmPackage`、`npmIntegrity`、`gitTag`、`gitCommit`、`manifestSha256`，并在创建索引 PR 前回读不可变 Manifest，核对名称、版本与原始字节摘要。
 - npm 发布必须先于市场上架。市场索引生成、校验或 PR 失败时，只重试索引自动化；不得重复 `npm publish`、覆盖同版本或重新发布同一产物。
-- Cloudflare 资源命名、部署顺序与回滚见 [Cloudflare 手册](CLOUDFLARE.md)；完整发布门禁与失败回滚见 [发布与上架手册](RELEASE.md)。本文不声称任何包已发布或索引 PR 已合并。
+- Cloudflare 资源命名、部署顺序与回滚见 [Cloudflare 手册](CLOUDFLARE.md)；完整发布门禁与失败回滚见 [发布与上架手册](RELEASE.md)。当前 `@mcptier/browser-mcp@0.1.4` 已发布并合并市场索引。
 
 ## 受管文件变更说明
 
