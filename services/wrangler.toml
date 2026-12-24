@@ -14,8 +14,7 @@ crons = ["2,17,32,47 * * * *"]
 [[d1_databases]]
 binding = "DB"
 database_name = "mcptier-events"
-# Owner must replace this placeholder with the UUID returned by `wrangler d1 create mcptier-events`.
-database_id = "<MCPTIER_D1_DATABASE_ID>"
+database_id = "546c98f7-497d-4562-91d7-59f30fa9503d"
 [[queues.producers]]
 binding = "EVENTS"
 queue = "mcptier-events"
