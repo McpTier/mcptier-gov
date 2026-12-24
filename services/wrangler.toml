@@ -26,13 +26,12 @@ max_concurrency = 1
 max_retries = 5
 dead_letter_queue = "mcptier-failed"
 [vars]
-# Owner must replace every placeholder below with values verified in the McpTier account.
-# Never copy organization, GitHub App, installation, bot user, or D1 IDs from another repository.
-ORG_ID = "<MCPTIER_ORG_ID>"
-GOV_ID = "<GOVERNANCE_APP_ID>"
-GOV_INSTALL = "<GOVERNANCE_INSTALLATION_ID>"
-AUTO_ID = "<AUTOMATION_APP_ID>"
-AUTO_INSTALL = "<AUTOMATION_INSTALLATION_ID>"
-BOT_IDS = "<GOVERNANCE_BOT_USER_ID>,<AUTOMATION_BOT_USER_ID>"
+# GitHub organization, App, installation, and bot user IDs verified in the McpTier account.
+ORG_ID = "369716473"
+GOV_ID = "6375230"
+GOV_INSTALL = "196879537"
+AUTO_ID = "6375311"
+AUTO_INSTALL = "196882950"
+BOT_IDS = "373065818,373067941"
 ROUTE_PREFIX = "/mcptier-gov/governance"
 # During cutover only, set LEGACY_HOST = "gov.mcptier.app" to accept POST /github on the old host; remove after cutover.
