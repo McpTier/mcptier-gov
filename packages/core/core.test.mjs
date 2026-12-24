@@ -78,7 +78,8 @@ function harness(options = {}) {
     const body = init.body ? JSON.parse(init.body) : undefined
     calls.push({path, method, body, headers: init.headers})
     const auto = /\/(git|pulls|contents)(\/|$)/.test(path)
-    const shared = raw === '/repos/McpTier/mcptier-gov' || raw === '/repos/McpTier/mcptier-gov/issues/1'
+    const shared = raw === '/repos/McpTier/mcptier-gov' || raw === '/repos/McpTier/mcptier-gov/issues/1' ||
+      raw === '/repos/McpTier/mcptier-gov/issues'
     const readToken = options.readToken
     const ownSharedRepo = shared && (raw === '/repos/' + state.repo.full_name || raw.startsWith('/repos/' + state.repo.full_name + '/'))
     const expected = shared && !ownSharedRepo ? (readToken ? 'Bearer ' + readToken : undefined) : 'Bearer ' + (auto ? 'auto-test-value' : 'gov-test-value')
@@ -93,7 +94,12 @@ function harness(options = {}) {
       return json({id: 1, full_name: 'McpTier/mcptier-gov', owner: {login: ORG}, private: false,
         visibility: 'public', fork: false, ...options.sharedRepo})
     }
-    if (raw === '/repos/McpTier/mcptier-gov/issues/1' && method === 'GET') return json(issue('初始化',{number:1,state:options.sharedIssueState ?? 'open'}))
+    if (raw === '/repos/McpTier/mcptier-gov/issues/1' && method === 'GET') {
+      return json(options.sharedIssue ?? issue(`${ISSUE_MARKER}\n初始化`,{number:1,state:options.sharedIssueState ?? 'open'}))
+    }
+    if (raw === '/repos/McpTier/mcptier-gov/issues' && method === 'GET') {
+      return json(options.sharedIssues ?? [issue(`${ISSUE_MARKER}\n初始化`,{number:1,state:options.sharedIssueState ?? 'open'})])
+    }
     if (path === ROOT + '/contents/README.md' && method === 'PUT') {
       assert.equal(body.branch,'main')
       assert.equal(body.content,b64('# demo\n'))
@@ -596,7 +602,7 @@ test('共享 Issue 仅用限定只读令牌读取一次，缺失时匿名并验�
   const h = harness({repo: {full_name: ORG + '/.github'}, readToken: 'read-test-value',
     rulesets: [{...rulesetBody(), id: 7}], fileMatches: false})
   t.mock.method(globalThis, 'fetch', h.fetchMock)
-  const result = await execute('.github', {resolveReadToken: async repo => {tokenCalls.push(repo); return 'read-test-value'}})
+  const result = await execute('.github', {governanceAppId: GOV_APP_ID, resolveReadToken: async repo => {tokenCalls.push(repo); return 'read-test-value'}})
   assert.equal(result.issue, 1)
   assert.deepEqual(tokenCalls, ['mcptier-gov'])
   const shared = h.calls.filter(call => call.path.startsWith('/repos/McpTier/mcptier-gov'))
@@ -604,6 +610,23 @@ test('共享 Issue 仅用限定只读令牌读取一次，缺失时匿名并验�
   assert(shared.every(call => call.method === 'GET' && call.headers.Authorization === 'Bearer read-test-value'))
   assert(h.calls.filter(call => call.path !== '/repos/McpTier/mcptier-gov' && call.path !== '/repos/McpTier/mcptier-gov/issues/1')
     .every(call => call.headers.Authorization !== 'Bearer read-test-value'))
+})
+
+test('共享初始化 Issue 按标记查找，兼容 #1 已被 PR 占用的情况', async t => {
+  const pull = {number: 1, state: 'open', body: 'dependabot pr', pull_request: {url: 'https://api.github.com/repos/McpTier/mcptier-gov/pulls/1'}}
+  const initialization = issue(`${ISSUE_MARKER}\n组织初始化`, {number: 2, state: 'open'})
+  const h = harness({
+    repo: {full_name: ORG + '/.github'},
+    sharedIssue: pull,
+    sharedIssues: [pull, initialization],
+    rulesets: [{...rulesetBody(), id: 7}],
+    fileMatches: false
+  })
+  t.mock.method(globalThis, 'fetch', h.fetchMock)
+  const result = await execute('.github')
+  assert.equal(result.issue, 2)
+  assert.match(h.state.pulls[0].body, /^Refs McpTier\/mcptier-gov#2$/m)
+  assert(h.calls.some(call => call.path === '/repos/McpTier/mcptier-gov/issues'))
 })
 
 test('匿名共享读取仍核验仓库身份，身份异常零写', async t => {

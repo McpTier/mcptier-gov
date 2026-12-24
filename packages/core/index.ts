@@ -233,11 +233,21 @@ async function run(repo:string, governanceToken:string, automationToken:string, 
 
   let sharedReadToken:Promise<string | undefined> | undefined
   async function readShared(path:string) {
-    requireValue(path === '/repos/McpTier/mcptier-gov' || path === '/repos/McpTier/mcptier-gov/issues/1', '跨仓只读路径无效')
+    requireValue(path === '/repos/McpTier/mcptier-gov' || path === '/repos/McpTier/mcptier-gov/issues/1' ||
+      /^\/repos\/McpTier\/mcptier-gov\/issues\?state=all&per_page=100&page=\d+$/.test(path), '跨仓只读路径无效')
     sharedReadToken ??= options.resolveReadToken?.('mcptier-gov')
     const token = await sharedReadToken
     requireValue(token === undefined || (typeof token === 'string' && token.trim().length > 0), '限定只读凭据无效')
     return api(path, token ?? null)
+  }
+  async function allShared(path:string) {
+    const result:any[] = []
+    for (let page = 1; ; page++) {
+      const rows = await readShared(`${path}${path.includes('?') ? '&' : '?'}per_page=100&page=${page}`)
+      requireValue(Array.isArray(rows), '共享 Issue 列表响应无效')
+      result.push(...rows)
+      if (rows.length < 100) return result
+    }
   }
 
   const managed = await files(repo)
@@ -288,6 +298,19 @@ async function run(repo:string, governanceToken:string, automationToken:string, 
   if (!shared && matches.length > 0) {
     for (const match of matches) verifyTrustedIssue(match, '接入 Issue')
   }
+  async function findSharedIssue():Promise<Issue> {
+    const direct = await readShared('/repos/McpTier/mcptier-gov/issues/1')
+    if (direct && !direct.pull_request && typeof direct.body === 'string' && direct.body.includes(ISSUE_MARKER)) {
+      verifyTrustedIssue(direct, '组织初始化 Issue')
+      return direct
+    }
+    const candidates = (await allShared('/repos/McpTier/mcptier-gov/issues?state=all')).filter((item:any) =>
+      !item.pull_request && (item.state === 'open' || item.state === 'closed') &&
+      typeof item.body === 'string' && item.body.includes(ISSUE_MARKER)) as Issue[]
+    requireValue(candidates.length === 1, '无法确认唯一的组织初始化 Issue')
+    verifyTrustedIssue(candidates[0], '组织初始化 Issue')
+    return candidates[0]
+  }
   let cachedUpgradeIssue:Issue | null | undefined
   async function findOpenUpgradeIssue():Promise<Issue | null> {
     if (cachedUpgradeIssue !== undefined) return cachedUpgradeIssue
@@ -314,8 +337,8 @@ async function run(repo:string, governanceToken:string, automationToken:string, 
     report.issueCreated = true
     return created
   }
-  let issue:Issue = shared ? await readShared('/repos/McpTier/mcptier-gov/issues/1') : matches[0]
-  if (shared) requireValue(issue?.number === 1 && !issue.pull_request, '无法确认组织初始化 Issue')
+  let issue:Issue = shared ? await findSharedIssue() : matches[0]
+  if (shared) requireValue(issue?.number > 0 && !issue.pull_request && issue.body.includes(ISSUE_MARKER), '无法确认组织初始化 Issue')
   let issueCreated = false
   if (!shared && (!issue || (issue.state === 'open' && !issue.milestone))) {
     const candidates = (await all(root + '/milestones?state=all')).filter(
@@ -342,7 +365,7 @@ async function run(repo:string, governanceToken:string, automationToken:string, 
     issueCreated, issueUpdated: false, rootCommit: null, ruleset: null, pullRequest: null, requiredChecksActivated: false,
     autoMerge: false, drift: [], omittedDrift: 0, managedFiles: managedEntries.map(([path]) => path)
   }
-  const reference = shared ? 'McpTier/mcptier-gov#1' : '#' + issue.number
+  const reference = shared ? `McpTier/mcptier-gov#${issue.number}` : '#' + issue.number
   try {
     await continueReconcile()
   } catch (error) {
