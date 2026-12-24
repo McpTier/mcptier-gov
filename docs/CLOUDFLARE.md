@@ -56,7 +56,7 @@ Worker 仅需要 4 个 Secrets：
 - [x] Dashboard Workers Route 已绑定到固定物理 Worker。
 - [ ] 未命中路由的请求有兜底 404/WAF。
 - [x] Governance Webhook 已切到固定 HTTPS 地址，SSL 验证开启。
-- [ ] CI Token（如使用）仅限单 Worker 的 `Account -> Workers Scripts -> Edit`。
+- CI Token 为条件项：仅后续新增部署工作流时使用，且必须限定到单 Worker 的 `Account -> Workers Scripts -> Edit`。
 
 ## 部署顺序
 

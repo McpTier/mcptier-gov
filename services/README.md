@@ -8,7 +8,7 @@
 
 - 所有者确认 Cloudflare Account、`ipzz.net` Zone、GitHub `McpTier` 组织及两个独立 GitHub App 的实际归属；不得从其他仓库复制 ID。
 - 本地使用 Node.js 24.x 与 Wrangler 4，并已登录有权限执行资源创建、D1 迁移、Secret 写入和 Worker 发布的账号。本文命令会访问远端，只可由所有者在明确授权后执行。
-- `wrangler.toml` 中的 `<...>` 都是部署前必须替换的占位符；未替换前禁止部署。
+- `wrangler.toml` 已填入 McpTier 实际配置值；下文命令中的 `<...>` 仅表示交互输入或重建环境时需重新获取的值。
 - 所有风险变更仍须所有者手动审批；不得启用自动合并或绕过必需检查。
 
 ## 部署顺序（已完成，后续重建参照）

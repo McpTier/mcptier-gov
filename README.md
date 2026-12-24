@@ -14,7 +14,7 @@ McpTier 组织治理规范、自动化服务与接入能力，统一使用 TypeS
 
 ### 本地开发
 
-当前工作副本未包含根目录 lockfile；所有者按发布门禁补齐前不要执行 `npm ci`。以下命令以 lockfile 与锁定依赖已安装为前提。
+根目录 `package-lock.json` 已纳入版本控制；以下命令使用锁定依赖。
 
 ```sh
 npm ci --ignore-scripts --no-audit

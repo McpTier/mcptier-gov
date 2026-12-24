@@ -71,7 +71,7 @@ Manifest 是上架产物唯一事实来源；README、package 元数据和市场
 
 ## 官方 MCP Registry（可选）
 
-官方 MCP Registry 当前仍为 preview，可作为后续可选分发渠道，但不是 McpTier 自有市场上线的前置条件。不得因官方 Registry 不可用、仍为 preview 或尚未接入而阻断 npm 发布与 `McpTier/mcptier-market` 索引流程；如后续启用，应单独记录其接入状态与验证证据。
+官方 MCP Registry 当前仍为 preview，仅作为范围外可选分发渠道，不是 McpTier 自有市场上线的前置条件；本交付不依赖该渠道。
 
 ## 失败与回滚
 
